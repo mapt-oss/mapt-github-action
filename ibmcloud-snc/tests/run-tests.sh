@@ -162,7 +162,7 @@ test_create_full() {
   assert_line "container user" "--user"
   assert_line "entrypoint" "--entrypoint"
   assert_line "entrypoint value" "mapt"
-  assert_line "pinned image" "quay.io/redhat-developer/mapt:v0.14.7"
+  assert_line "pinned image" "quay.io/redhat-developer/mapt:v0.14.8"
   assert_line "forwards COS access key" "IBMCLOUD_COS_ACCESS_KEY_ID"
   assert_no_line "no nested-virt" "--nested-virt"
   assert_no_line "no vpc-id" "--vpc-id"
@@ -208,7 +208,7 @@ test_create_defaults() {
   assert_line "default cpus" "8"
   assert_line "default memory" "64"
   assert_line "default gpus" "0"
-  assert_line "default image" "quay.io/redhat-developer/mapt:v0.14.7"
+  assert_line "default image" "quay.io/redhat-developer/mapt:v0.14.8"
   if [ -d "$TMP_ROOT/ws/.mapt" ]; then
     pass "creates local state dir"
   else
@@ -310,23 +310,49 @@ test_validation() {
     OPERATION=create
   expect_failure "missing API key" "IBMCLOUD_API_KEY is not set" \
     OPERATION=create IBMCLOUD_API_KEY= PULL_SECRET=x
-  expect_failure "vpc-id with pinned image" "vpc-id requires" \
-    OPERATION=create VPC_ID=r134-xx PULL_SECRET=x
+  expect_failure "vpc-id with subnet-id" "vpc-id and subnet-id are mutually exclusive" \
+    OPERATION=create VPC_ID=r134-xx SUBNET_ID=0717-yy PULL_SECRET=x
+  expect_failure "subnet-cidr without vpc-id" "subnet-cidr requires vpc-id" \
+    OPERATION=create SUBNET_CIDR=10.40.2.0/24 PULL_SECRET=x
+  expect_failure "subnet-cidr with subnet-id" "cannot be combined with subnet-id" \
+    OPERATION=create SUBNET_ID=0717-yy SUBNET_CIDR=10.40.2.0/24 PULL_SECRET=x
   expect_failure "bad operator-channel item" "invalid operator-channel item" \
     OPERATION=create "OPERATOR_CHANNEL=noequalsign" PULL_SECRET=x
   expect_failure "empty pull secret" "pull secret is empty" \
     OPERATION=create PULL_SECRET=" "
 }
 
-test_vpc_id_with_dev_image() {
-  echo "vpc-id allowed with a non-default image"
+test_vpc_id() {
+  echo "vpc-id passed through with the default image"
   setup
   run_action OPERATION=create PULL_SECRET=x VPC_ID=r134-xx FAKE_CONN=1 \
-    MAPT_IMAGE=quay.io/redhat-developer/mapt:v1.0.0-dev \
     >/dev/null 2>&1
   assert_rc "exits 0" 0 "$?"
   assert_line "vpc id flag" "--vpc-id"
   assert_line "vpc id value" "r134-xx"
+}
+
+test_subnet_id() {
+  echo "subnet-id passed through with the default image, zone optional"
+  setup
+  run_action OPERATION=create PULL_SECRET=x SUBNET_ID=0717-yy FAKE_CONN=1 \
+    IC_ZONE= \
+    >/dev/null 2>&1
+  assert_rc "exits 0" 0 "$?"
+  assert_line "subnet id flag" "--subnet-id"
+  assert_line "subnet id value" "0717-yy"
+  assert_no_line "zone not passed to the container" "-e IC_ZONE"
+}
+
+test_subnet_cidr() {
+  echo "subnet-cidr forwarded with vpc-id"
+  setup
+  run_action OPERATION=create PULL_SECRET=x VPC_ID=r134-xx SUBNET_CIDR=10.40.2.0/24 \
+    FAKE_CONN=1 \
+    >/dev/null 2>&1
+  assert_rc "exits 0" 0 "$?"
+  assert_line "subnet cidr flag" "--subnet-cidr"
+  assert_line "subnet cidr value" "10.40.2.0/24"
 }
 
 # --- run --------------------------------------------------------------------
@@ -337,7 +363,9 @@ test_project_name_stability
 test_destroy
 test_failed_create
 test_validation
-test_vpc_id_with_dev_image
+test_vpc_id
+test_subnet_id
+test_subnet_cidr
 
 echo
 echo "passed: $PASS, failed: $FAIL"
