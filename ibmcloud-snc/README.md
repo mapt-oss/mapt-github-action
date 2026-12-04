@@ -82,11 +82,13 @@ the stack, because it runs in the same job and reads `steps.snc.outputs.project-
 | `operation` | `create` or `destroy` | No | `'create'` |
 | `project-name` | mapt project name identifying the stack. Must match on destroy. | No | unique per job, stable within it |
 | `region` | IBM Cloud region (e.g. `us-south`, `eu-de`) | Yes (or `IC_REGION`) | — |
-| `zone` | IBM Cloud availability zone (e.g. `us-south-1`). Required for create. | Yes for create (or `IC_ZONE`) | — |
+| `zone` | IBM Cloud availability zone (e.g. `us-south-1`). Required for create unless `subnet-id` is set (the zone is then discovered from the subnet and must match it when set). | Yes for create without `subnet-id` (or `IC_ZONE`) | — |
 | `pull-secret` | OpenShift pull secret content | Yes for create (or `pull-secret-file`) | — |
 | `pull-secret-file` | Path on the runner to a pull secret file | No | — |
 | `version` | OpenShift version (e.g. `4.22.14`). Empty = latest in the catalog. | No | — |
-| `vpc-id` | Reuse an existing VPC. Needs a mapt image newer than v0.14.7 (see `mapt-image`). | No | — |
+| `vpc-id` | Reuse an existing VPC; mapt creates its own subnet, security group and floating IP inside it. Mutually exclusive with `subnet-id`. | No | — |
+| `subnet-id` | Deploy into an existing subnet; the VPC and zone are discovered from it and `zone` becomes optional. Mutually exclusive with `vpc-id` and `subnet-cidr`. | No | — |
+| `subnet-cidr` | IPv4 CIDR for the subnet mapt creates inside an existing VPC (default `10.0.2.0/24`). Requires `vpc-id`. | No | — |
 | `cpus` | Minimum number of CPUs (integer ≥ 1) | No | `'8'` |
 | `memory` | RAM in GiB (integer ≥ 1) | No | `'64'` |
 | `gpus` | Number of GPUs (integer ≥ 0) | No | `'0'` |
@@ -103,7 +105,7 @@ the stack, because it runs in the same job and reads `steps.snc.outputs.project-
 | `tags` | Tags for the created resources (`name1=value1,name2=value2`) | No | — |
 | `backed-url` | State backend: `file://` (default, job lifetime), `cos://bucket` or `s3://bucket` (both IBM COS). `azblob://` is not supported. | No | local, on the runner |
 | `conn-details-output` | Directory (relative to the workspace) for connection details | No | `'snc-conn-details'` |
-| `mapt-image` | Container image holding the mapt binary | No | `'quay.io/redhat-developer/mapt:v0.14.7'` |
+| `mapt-image` | Container image holding the mapt binary | No | `'quay.io/redhat-developer/mapt:v0.14.8'` |
 | `debug` | Enable mapt debug traces (may expose partially masked credentials) | No | `'false'` |
 | `force-destroy` | Destroy even when the stack state is locked (destroy only) | No | `'false'` |
 | `keep-state` | Keep state files after a successful destroy (destroy only) | No | `'false'` |
@@ -170,8 +172,8 @@ The action fails early, before any container runs, with actionable messages for:
 `operation`, boolean inputs that are not `true`/`false`, non-integer or below-minimum `cpus`,
 `memory`, `gpus` and `disk-size`, `pull-secret` and `pull-secret-file` set together,
 `nested-virt` with `spot`, unsupported `backed-url` schemes, COS backends without COS
-credentials, malformed `operator-channel` / `catalog-source` items, and `vpc-id` with an image
-that does not support it (pinned default `v0.14.7`).
+credentials, malformed `operator-channel` / `catalog-source` items, `vpc-id` with `subnet-id`, and
+`subnet-cidr` without `vpc-id` or with `subnet-id`.
 
 ## Bare metal servers and nested virtualization
 

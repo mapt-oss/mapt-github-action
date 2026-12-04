@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ''
   zone:
-    description: 'IBM Cloud availability zone (IC_ZONE), e.g. us-south-1. Required for create. Can also be set with the IC_ZONE environment variable.'
+    description: 'IBM Cloud availability zone (IC_ZONE), e.g. us-south-1. Required for create unless subnet-id is set (the zone is then discovered from the subnet and must match it when set). Can also be set with the IC_ZONE environment variable.'
     required: false
     default: ''
   pull-secret:
@@ -30,7 +30,15 @@ inputs:
     required: false
     default: ''
   vpc-id:
-    description: 'ID of an existing VPC to reuse. mapt then only creates a new subnet inside it. Requires a mapt image newer than v0.14.7 (the flag is on mapt main only): also set mapt-image accordingly.'
+    description: 'ID of an existing VPC to reuse. mapt creates its own subnet, security group and floating IP inside it and never modifies or destroys the VPC. Mutually exclusive with subnet-id.'
+    required: false
+    default: ''
+  subnet-id:
+    description: 'ID of an existing VPC subnet to deploy into. The VPC and zone are discovered from the subnet; zone becomes optional. Mutually exclusive with vpc-id and subnet-cidr. mapt never modifies or destroys the VPC or the subnet.'
+    required: false
+    default: ''
+  subnet-cidr:
+    description: 'IPv4 CIDR block for the subnet mapt creates inside an existing VPC (default 10.0.2.0/24). Requires vpc-id and mutually exclusive with subnet-id.'
     required: false
     default: ''
   cpus:
@@ -100,7 +108,7 @@ inputs:
   mapt-image:
     description: 'Container image holding the mapt binary. Pinned to the latest mapt release for reproducibility; override to test newer builds.'
     required: false
-    default: 'quay.io/redhat-developer/mapt:v0.14.7'
+    default: 'quay.io/redhat-developer/mapt:v0.14.8'
   debug:
     description: 'Enable mapt debug traces. Warning: debug output exposes partially masked credentials. true or false.'
     required: false
@@ -147,6 +155,8 @@ runs:
         PULL_SECRET_FILE: ${{ inputs.pull-secret-file }}
         VERSION: ${{ inputs.version }}
         VPC_ID: ${{ inputs.vpc-id }}
+        SUBNET_ID: ${{ inputs.subnet-id }}
+        SUBNET_CIDR: ${{ inputs.subnet-cidr }}
         CPUS: ${{ inputs.cpus }}
         MEMORY: ${{ inputs.memory }}
         GPUS: ${{ inputs.gpus }}

@@ -81,20 +81,27 @@ if [ -n "${ZONE_INPUT:-}" ]; then export IC_ZONE="$ZONE_INPUT"; fi
 if [ -z "${IC_REGION:-}" ]; then
   fail "IBM Cloud region is required: set the 'region' input or the IC_REGION environment variable"
 fi
-if [ "$OPERATION" = "create" ] && [ -z "${IC_ZONE:-}" ]; then
-  fail "IBM Cloud zone is required for create: set the 'zone' input or the IC_ZONE environment variable"
+if [ "$OPERATION" = "create" ] && [ -z "${IC_ZONE:-}" ] && [ -z "${SUBNET_ID:-}" ]; then
+  fail "IBM Cloud zone is required for create: set the 'zone' input or the IC_ZONE environment variable, or set subnet-id to discover the zone from the subnet"
+fi
+
+if [ -n "${VPC_ID:-}" ] && [ -n "${SUBNET_ID:-}" ]; then
+  fail "vpc-id and subnet-id are mutually exclusive: the VPC is discovered from the subnet"
+fi
+if [ -n "${SUBNET_CIDR:-}" ]; then
+  if [ -n "${SUBNET_ID:-}" ]; then
+    fail "subnet-cidr cannot be combined with subnet-id: the subnet already exists"
+  fi
+  if [ -z "${VPC_ID:-}" ]; then
+    fail "subnet-cidr requires vpc-id"
+  fi
 fi
 
 if [ "$NESTED_VIRT" = "true" ] && [ "$SPOT" = "true" ]; then
   fail "nested-virt and spot are mutually exclusive: a bare metal server takes no spot capacity"
 fi
 
-MAPT_IMAGE="${MAPT_IMAGE:-quay.io/redhat-developer/mapt:v0.14.7}"
-if [ -n "${VPC_ID:-}" ] && [ "$MAPT_IMAGE" = "quay.io/redhat-developer/mapt:v0.14.7" ]; then
-  # TODO: remove this guard when a mapt release ships --vpc-id (main only at
-  # v0.14.7) and the default image is bumped past it.
-  fail "vpc-id requires a mapt image that supports --vpc-id (not in v0.14.7). Set mapt-image to a newer tag (e.g. quay.io/redhat-developer/mapt:v1.0.0-dev) or unset vpc-id"
-fi
+MAPT_IMAGE="${MAPT_IMAGE:-quay.io/redhat-developer/mapt:v0.14.8}"
 
 # --- project name ----------------------------------------------------------
 
@@ -200,6 +207,8 @@ if [ "$OPERATION" = "create" ]; then
 
   if [ -n "${VERSION:-}" ]; then args+=(--version "$VERSION"); fi
   if [ -n "${VPC_ID:-}" ]; then args+=(--vpc-id "$VPC_ID"); fi
+  if [ -n "${SUBNET_ID:-}" ]; then args+=(--subnet-id "$SUBNET_ID"); fi
+  if [ -n "${SUBNET_CIDR:-}" ]; then args+=(--subnet-cidr "$SUBNET_CIDR"); fi
   if [ -n "${COMPUTE_SIZES:-}" ]; then
     args+=(--compute-sizes "$COMPUTE_SIZES")
   else
